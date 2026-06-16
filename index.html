@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JARVIS</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #060810;
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,140,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,140,255,.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,.15) 2px,
+      rgba(0,0,0,.15) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  h1 {
+    font-size: 2.8rem;
+    font-weight: 100;
+    letter-spacing: 16px;
+    background: linear-gradient(135deg, #ffffff 0%, #4fc3f7 50%, #0077b6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 0.6rem;
+    letter-spacing: 5px;
+    color: rgba(79,195,247,.4);
+    margin-bottom: 50px;
+    text-transform: uppercase;
+  }
+
+  /* ── Orb ─────────────────────────────────────── */
+  .orb-wrap {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin-bottom: 40px;
+  }
+
+  .orb {
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #90caf9, #1565c0, #0d1b4b);
+    box-shadow:
+      0 0 30px rgba(21,101,192,.6),
+      0 0 80px rgba(21,101,192,.2),
+      inset 0 0 20px rgba(0,0,0,.3);
+    z-index: 5;
+    transition: background .5s, box-shadow .5s;
+    position: relative;
+  }
+
+  /* inner shimmer */
+  .orb::after {
+    content: '';
+    position: absolute;
+    top: 15%; left: 20%;
+    width: 30%; height: 20%;
+    background: rgba(255,255,255,.25);
+    border-radius: 50%;
+    filter: blur(4px);
+  }
+
+  /* ── Rings ───────────────────────────────────── */
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid rgba(79,195,247,.2);
+    transform-style: preserve-3d;
+  }
+
+  .ring-1 { width: 150px; height: 150px; animation: orbit1 9s linear infinite; }
+  .ring-2 { width: 198px; height: 198px; animation: orbit2 14s linear infinite; border-color: rgba(79,195,247,.12); }
+  .ring-3 { width: 248px; height: 248px; animation: orbit3 20s linear infinite; border-color: rgba(79,195,247,.07); }
+
+  @keyframes orbit1 {
+    from { transform: rotateX(65deg) rotateZ(0deg); }
+    to   { transform: rotateX(65deg) rotateZ(360deg); }
+  }
+  @keyframes orbit2 {
+    from { transform: rotateX(65deg) rotateZ(120deg); }
+    to   { transform: rotateX(65deg) rotateZ(480deg); }
+  }
+  @keyframes orbit3 {
+    from { transform: rotateX(65deg) rotateZ(240deg); }
+    to   { transform: rotateX(65deg) rotateZ(600deg); }
+  }
+
+  /* orbit dots */
+  .ring::before {
+    content: '';
+    position: absolute;
+    top: -3px; left: 50%;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #4fc3f7;
+    box-shadow: 0 0 8px #4fc3f7;
+    transform: translateX(-50%);
+  }
+
+  /* ── Canvas (audio viz) ──────────────────────── */
+  canvas {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* ── States ──────────────────────────────────── */
+  /* LISTENING */
+  .state-listening .orb {
+    background: radial-gradient(circle at 35% 30%, #ef9a9a, #c62828, #4a0000);
+    box-shadow: 0 0 40px rgba(198,40,40,.7), 0 0 90px rgba(198,40,40,.25);
+    animation: pulse-listen 1s ease-in-out infinite;
+  }
+  .state-listening .ring { border-color: rgba(239,154,154,.3); }
+  .state-listening .ring::before { background: #ef5350; box-shadow: 0 0 8px #ef5350; }
+  @keyframes pulse-listen {
+    0%,100% { transform: scale(1); }
+    50%      { transform: scale(1.08); }
+  }
+
+  /* PROCESSING */
+  .state-processing .orb {
+    background: radial-gradient(circle at 35% 30%, #ce93d8, #6a1b9a, #1a004a);
+    box-shadow: 0 0 40px rgba(106,27,154,.8), 0 0 90px rgba(106,27,154,.3);
+    animation: spin-process 2s linear infinite;
+  }
+  .state-processing .ring { border-color: rgba(206,147,216,.3); }
+  .state-processing .ring::before { background: #ce93d8; box-shadow: 0 0 8px #ce93d8; }
+  @keyframes spin-process {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  /* SPEAKING */
+  .state-speaking .orb {
+    background: radial-gradient(circle at 35% 30%, #a5d6a7, #2e7d32, #003300);
+    box-shadow: 0 0 40px rgba(46,125,50,.8), 0 0 90px rgba(46,125,50,.3);
+    animation: speak-wave .7s ease-in-out infinite;
+  }
+  .state-speaking .ring { border-color: rgba(165,214,167,.3); }
+  .state-speaking .ring::before { background: #66bb6a; box-shadow: 0 0 8px #66bb6a; }
+  @keyframes speak-wave {
+    0%,100% { transform: scale(1); }
+    33%      { transform: scale(1.12); }
+    66%      { transform: scale(1.05); }
+  }
+
+  /* ── Status & transcript ─────────────────────── */
+  .status-text {
+    font-size: .75rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,.45);
+    margin-bottom: 18px;
+    min-height: 1.2rem;
+    transition: color .3s;
+  }
+  .state-listening  .status-text { color: rgba(239,154,154,.9); }
+  .state-processing .status-text { color: rgba(206,147,216,.9); }
+  .state-speaking   .status-text { color: rgba(165,214,167,.9); }
+
+  .transcript {
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(79,195,247,.15);
+    border-radius: 14px;
+    padding: 14px 24px;
+    max-width: 520px;
+    width: 90%;
+    min-height: 54px;
+    text-align: center;
+    color: rgba(255,255,255,.7);
+    font-size: .9rem;
+    line-height: 1.6;
+    transition: border-color .3s;
+  }
+
+  .hint {
+    margin-top: 16px;
+    font-size: .7rem;
+    color: rgba(255,255,255,.2);
+    letter-spacing: 2px;
+  }
+
+  /* ── Config bar ──────────────────────────────── */
+  .config-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0; right: 0;
+    padding: 12px 20px;
+    background: rgba(6,8,16,.85);
+    border-top: 1px solid rgba(79,195,247,.1);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    backdrop-filter: blur(8px);
+  }
+
+  .config-bar label {
+    font-size: .7rem;
+    letter-spacing: 2px;
+    color: rgba(79,195,247,.5);
+    white-space: nowrap;
+    text-transform: uppercase;
+  }
+
+  .config-bar input {
+    flex: 1;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(79,195,247,.2);
+    border-radius: 8px;
+    padding: 7px 14px;
+    color: rgba(255,255,255,.8);
+    font-size: .8rem;
+    outline: none;
+    transition: border-color .2s;
+  }
+  .config-bar input:focus { border-color: rgba(79,195,247,.6); }
+  .config-bar input::placeholder { color: rgba(255,255,255,.2); }
+
+  .save-btn {
+    background: rgba(79,195,247,.15);
+    border: 1px solid rgba(79,195,247,.35);
+    border-radius: 8px;
+    padding: 7px 16px;
+    color: #4fc3f7;
+    font-size: .75rem;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: background .2s;
+  }
+  .save-btn:hover { background: rgba(79,195,247,.28); }
+</style>
+</head>
+<body>
+
+<h1>JARVIS</h1>
+<p class="subtitle">Just A Rather Very Intelligent System</p>
+
+<div class="orb-wrap" id="orbWrap" onclick="handleClick()">
+  <canvas id="viz"></canvas>
+  <div class="ring ring-1"></div>
+  <div class="ring ring-2"></div>
+  <div class="ring ring-3"></div>
+  <div class="orb" id="orb"></div>
+</div>
+
+<p class="status-text" id="statusText">Tippen zum Sprechen</p>
+<div class="transcript" id="transcript">Bereit für deine Frage&hellip;</div>
+<p class="hint" id="hint">Klicke den Orb &mdash; dann sprechen &mdash; nochmals klicken zum Senden</p>
+
+<div class="config-bar">
+  <label>Webhook</label>
+  <input type="text" id="webhookUrl" placeholder="https://n8n-hoga.ki-parat.de/webhook/jarvis-voice" />
+  <button class="save-btn" onclick="saveWebhook()">Speichern</button>
+</div>
+
+<script>
+// ── Config ────────────────────────────────────────────────────────
+const KEY = 'jarvis_webhook_url';
+const urlInput = document.getElementById('webhookUrl');
+urlInput.value = localStorage.getItem(KEY) || '';
+function saveWebhook() {
+  localStorage.setItem(KEY, urlInput.value.trim());
+  urlInput.style.borderColor = 'rgba(165,214,167,.8)';
+  setTimeout(() => urlInput.style.borderColor = '', 1200);
+}
+
+// ── State machine ─────────────────────────────────────────────────
+// idle | listening | processing | speaking | error
+let state = 'idle';
+const orbWrap   = document.getElementById('orbWrap');
+const statusEl  = document.getElementById('statusText');
+const transcript = document.getElementById('transcript');
+const hint      = document.getElementById('hint');
+
+const STATES = {
+  idle:       { cls: '',                 status: 'Tippen zum Sprechen',    hint: 'Klicke den Orb — dann sprechen — nochmals klicken zum Senden' },
+  listening:  { cls: 'state-listening', status: 'Ich höre zu…',           hint: 'Nochmals klicken wenn fertig' },
+  processing: { cls: 'state-processing',status: 'Verarbeite…',            hint: '' },
+  speaking:   { cls: 'state-speaking',  status: 'Jarvis spricht…',        hint: '' },
+  error:      { cls: '',                status: 'Fehler — bitte nochmal', hint: 'Klicke den Orb um es erneut zu versuchen' },
+};
+
+function setState(s, transcriptText) {
+  state = s;
+  const cfg = STATES[s];
+  orbWrap.className = 'orb-wrap ' + cfg.cls;
+  statusEl.textContent = cfg.status;
+  hint.textContent = cfg.hint;
+  if (transcriptText !== undefined) transcript.textContent = transcriptText;
+}
+
+// ── Audio viz ─────────────────────────────────────────────────────
+const canvas = document.getElementById('viz');
+const ctx2   = canvas.getContext('2d');
+let analyser, dataArray, vizRunning = false;
+
+function startViz(stream) {
+  const ac    = new AudioContext();
+  const src   = ac.createMediaStreamSource(stream);
+  analyser    = ac.createAnalyser();
+  analyser.fftSize = 128;
+  src.connect(analyser);
+  dataArray   = new Uint8Array(analyser.frequencyBinCount);
+  vizRunning  = true;
+  drawViz();
+}
+
+function stopViz() {
+  vizRunning = false;
+  ctx2.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawViz() {
+  if (!vizRunning) return;
+  requestAnimationFrame(drawViz);
+
+  const W = canvas.offsetWidth, H = canvas.offsetHeight;
+  canvas.width = W; canvas.height = H;
+  ctx2.clearRect(0, 0, W, H);
+
+  analyser.getByteFrequencyData(dataArray);
+
+  const cx = W / 2, cy = H / 2;
+  const bars = dataArray.length;
+  const radius = 80;
+
+  for (let i = 0; i < bars; i++) {
+    const angle  = (i / bars) * Math.PI * 2 - Math.PI / 2;
+    const amp    = (dataArray[i] / 255) * 50;
+    const x1     = cx + Math.cos(angle) * radius;
+    const y1     = cy + Math.sin(angle) * radius;
+    const x2     = cx + Math.cos(angle) * (radius + amp);
+    const y2     = cy + Math.sin(angle) * (radius + amp);
+    const alpha  = 0.3 + (dataArray[i] / 255) * 0.7;
+
+    ctx2.beginPath();
+    ctx2.moveTo(x1, y1);
+    ctx2.lineTo(x2, y2);
+    ctx2.strokeStyle = `rgba(239,154,154,${alpha})`;
+    ctx2.lineWidth = 2;
+    ctx2.stroke();
+  }
+}
+
+// ── Speaking viz (random waves while audio plays) ─────────────────
+let speakInterval;
+function startSpeakViz() {
+  speakInterval = setInterval(() => {
+    const W = canvas.offsetWidth, H = canvas.offsetHeight;
+    canvas.width = W; canvas.height = H;
+    ctx2.clearRect(0, 0, W, H);
+    const cx = W/2, cy = H/2, bars = 64, radius = 80;
+    for (let i = 0; i < bars; i++) {
+      const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+      const amp   = Math.random() * 35;
+      const x1    = cx + Math.cos(angle) * radius;
+      const y1    = cy + Math.sin(angle) * radius;
+      const x2    = cx + Math.cos(angle) * (radius + amp);
+      const y2    = cy + Math.sin(angle) * (radius + amp);
+      ctx2.beginPath();
+      ctx2.moveTo(x1, y1);
+      ctx2.lineTo(x2, y2);
+      ctx2.strokeStyle = `rgba(165,214,167,${.3 + Math.random()*.6})`;
+      ctx2.lineWidth = 2;
+      ctx2.stroke();
+    }
+  }, 80);
+}
+function stopSpeakViz() {
+  clearInterval(speakInterval);
+  ctx2.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// ── Recording ─────────────────────────────────────────────────────
+let mediaRecorder = null;
+let audioChunks   = [];
+let stream        = null;
+
+async function startRecording() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimeType = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+    mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    audioChunks   = [];
+    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+    mediaRecorder.start();
+    startViz(stream);
+    setState('listening', 'Ich höre zu…');
+  } catch (err) {
+    setState('error', 'Mikrofon-Zugriff verweigert. Bitte Erlaubnis erteilen.');
+  }
+}
+
+function stopRecording() {
+  return new Promise(resolve => {
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      stream.getTracks().forEach(t => t.stop());
+      stopViz();
+      resolve(blob);
+    };
+    mediaRecorder.stop();
+  });
+}
+
+// ── Main click handler ────────────────────────────────────────────
+async function handleClick() {
+  if (state === 'idle' || state === 'error') {
+    await startRecording();
+  } else if (state === 'listening') {
+    const blob = await stopRecording();
+    await sendAudio(blob);
+  }
+  // processing / speaking: ignore clicks
+}
+
+// ── Send & receive ────────────────────────────────────────────────
+async function sendAudio(blob) {
+  const url = urlInput.value.trim() || localStorage.getItem(KEY);
+  if (!url) {
+    setState('error', 'Bitte zuerst die Webhook-URL unten eingeben und speichern.');
+    return;
+  }
+
+  setState('processing', 'Sende Audio an Jarvis…');
+
+  try {
+    const form = new FormData();
+    form.append('audio', blob, 'recording.webm');
+
+    const res = await fetch(url, { method: 'POST', body: form });
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+
+    const ctype = res.headers.get('content-type') || '';
+
+    if (ctype.startsWith('audio/') || ctype.includes('mpeg') || ctype.includes('ogg') || ctype.includes('wav')) {
+      // ── Audio response ──
+      const arrayBuf = await res.arrayBuffer();
+      setState('speaking', '');
+      transcript.textContent = 'Jarvis antwortet…';
+      startSpeakViz();
+      await playAudioBuffer(arrayBuf);
+      stopSpeakViz();
+      setState('idle', 'Bereit für deine nächste Frage…');
+
+    } else if (ctype.includes('application/json')) {
+      // ── JSON response (fallback) ──
+      const data = await res.json();
+      const text = data.response || data.text || data.message || JSON.stringify(data);
+      setState('idle', text);
+
+    } else {
+      const text = await res.text();
+      setState('idle', text || 'Antwort erhalten.');
+    }
+
+  } catch (err) {
+    setState('error', `Fehler: ${err.message}`);
+  }
+}
+
+// ── Audio playback ────────────────────────────────────────────────
+async function playAudioBuffer(arrayBuffer) {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const ac     = new AudioContext();
+      const buf    = await ac.decodeAudioData(arrayBuffer);
+      const source = ac.createBufferSource();
+      source.buffer = buf;
+      source.connect(ac.destination);
+      source.onended = resolve;
+      source.start(0);
+    } catch (e) {
+      // Fallback: Blob URL
+      try {
+        const blob = new Blob([arrayBuffer]);
+        const url  = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audio.onended = () => { URL.revokeObjectURL(url); resolve(); };
+        audio.onerror = reject;
+        await audio.play();
+      } catch (e2) {
+        reject(e2);
+      }
+    }
+  });
+}
+
+// ── Keyboard shortcut: Space ──────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && e.target === document.body) {
+    e.preventDefault();
+    handleClick();
+  }
+});
+</script>
+</body>
+</html>
